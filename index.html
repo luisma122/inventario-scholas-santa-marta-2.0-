@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scholas Inventory - Santa Marta</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .animate-pulse-slow { animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+        input[type="number"]::-webkit-inner-spin-button, 
+        input[type="number"]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="bg-[#F8FAFC]">
+    <div id="root"></div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, onSnapshot, deleteDoc, updateDoc, increment, writeBatch } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+
+        const firebaseConfig = JSON.parse(window.__firebase_config || '{}');
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = window.__app_id || 'scholas-santa-marta-v1';
+
+        // Exportamos al objeto global para que React pueda acceder
+        window.FirebaseSDK = { 
+            auth, 
+            db, 
+            appId, 
+            collection, 
+            doc, 
+            setDoc, 
+            onSnapshot, 
+            deleteDoc, 
+            updateDoc, 
+            increment, 
+            writeBatch, 
+            signInAnonymously, 
+            signInWithCustomToken,
+            onAuthStateChanged 
+        };
+    </script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        const Icons = {
+            Search: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
+            ArrowUpRight: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>,
+            ArrowDownLeft: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 17H7V7"/><path d="M17 7 7 17"/></svg>,
+            Trash2: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>,
+            X: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>,
+            RefreshCcw: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>,
+            Plus: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>,
+            Package: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16.5 9.4 7.5 4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" x2="12" y1="22.08" y2="12"/></svg>,
+            TrendingUp: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>,
+            UploadCloud: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>,
+            MapPin: () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        };
+
+        const ScholasLogo = ({ className }) => (
+            <svg viewBox="0 0 100 100" className={className} fill="currentColor">
+                <path d="M50 5C25.1 5 5 25.1 5 50s20.1 45 45 45 45-20.1 45-45S74.9 5 50 5zm0 84C28.5 89 11 71.5 11 50S28.5 11 50 11s39 17.5 39 39-17.5 39-39 39z"/>
+                <path d="M72.5 45.4c-1.4-1.8-3.6-2.8-5.9-2.8-2.3 0-4.5 1-5.9 2.8l-10.7 13.5-4.5-5.7c-1.4-1.8-3.6-2.8-5.9-2.8-2.3 0-4.5 1-5.9 2.8L22 67.5h56l-5.5-22.1zM50 35c4.4 0 8-3.6 8-8s-3.6-8-8-8-8 3.6-8 8 3.6 8 8 8z"/>
+            </svg>
+        );
+
+        const App = () => {
+            const [sdkReady, setSdkReady] = useState(false);
+            const [user, setUser] = useState(null);
+            const [items, setItems] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [searchTerm, setSearchTerm] = useState('');
+            
+            const [showAddModal, setShowAddModal] = useState(false);
+            const [showMoveModal, setShowMoveModal] = useState(null); 
+            const [showBulkUpload, setShowBulkUpload] = useState(false);
+            const [confirmDelete, setConfirmDelete] = useState(null);
+            
+            const [newItem, setNewItem] = useState({ id: '', nombre: '' });
+            const [bulkText, setBulkText] = useState('');
+            const [movement, setMovement] = useState({ id: '', cantidad: '', devuelto: '', search: '' });
+
+            // Paso 1: Esperar a que el SDK esté disponible en el objeto global
+            useEffect(() => {
+                const checkSDK = setInterval(() => {
+                    if (window.FirebaseSDK) {
+                        setSdkReady(true);
+                        clearInterval(checkSDK);
+                    }
+                }, 100);
+                return () => clearInterval(checkSDK);
+            }, []);
+
+            // Paso 2: Autenticación obligatoria antes de cualquier consulta (REGLA 3)
+            useEffect(() => {
+                if (!sdkReady) return;
+                const { auth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } = window.FirebaseSDK;
+                
+                const initAuth = async () => {
+                    try {
+                        if (typeof window.__initial_auth_token !== 'undefined' && window.__initial_auth_token) {
+                            await signInWithCustomToken(auth, window.__initial_auth_token);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (err) {
+                        console.error("Error de autenticación:", err);
+                    }
+                };
+
+                initAuth();
+                const unsubscribe = onAuthStateChanged(auth, (userData) => {
+                    setUser(userData);
+                });
+                return () => unsubscribe();
+            }, [sdkReady]);
+
+            // Paso 3: Carga de datos protegida por estado de usuario (REGLA 1 y 3)
+            useEffect(() => {
+                if (!user || !sdkReady) return;
+                
+                const { db, appId, collection, onSnapshot } = window.FirebaseSDK;
+                // Ruta estricta obligatoria
+                const itemsCollection = collection(db, 'artifacts', appId, 'public', 'data', 'inventory');
+                
+                const unsubscribe = onSnapshot(itemsCollection, 
+                    (snapshot) => {
+                        const inventoryData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                        setItems(inventoryData);
+                        setLoading(false);
+                    }, 
+                    (error) => {
+                        console.error("Error de sincronización con Firestore:", error);
+                        // Evitamos que se quede cargando infinitamente si hay error de permisos persistente
+                        setLoading(false);
+                    }
+                );
+                return () => unsubscribe();
+            }, [user, sdkReady]);
+
+            const formatId = (id) => {
+                const cleanId = id.toString().trim().replace(/^0+/, '');
+                return cleanId === '' ? '0001' : cleanId.padStart(4, '0');
+            };
+
+            const registerMovement = async (e) => {
+                e.preventDefault();
+                if (!user || !movement.id) return;
+                const { db, appId, doc, updateDoc, increment } = window.FirebaseSDK;
+                const itemRef = doc(db, 'artifacts', appId, 'public', 'data', 'inventory', movement.id);
+                try {
+                    if (showMoveModal === 'return') {
+                        const llevado = parseInt(movement.cantidad) || 0;
+                        const devuelto = parseInt(movement.devuelto) || 0;
+                        const perdido = Math.max(0, llevado - devuelto);
+                        await updateDoc(itemRef, {
+                            entradas: increment(devuelto),
+                            perdidos: increment(perdido),
+                            stock: increment(devuelto),
+                            lastUpdate: new Date().toISOString()
+                        });
+                    } else {
+                        const cant = parseInt(movement.cantidad);
+                        if (isNaN(cant) || cant <= 0) return;
+                        const isEntry = showMoveModal === 'in';
+                        await updateDoc(itemRef, {
+                            entradas: isEntry ? increment(cant) : increment(0),
+                            salidas: !isEntry ? increment(cant) : increment(0),
+                            stock: isEntry ? increment(cant) : increment(-cant),
+                            lastUpdate: new Date().toISOString()
+                        });
+                    }
+                    setMovement({ id: '', cantidad: '', devuelto: '', search: '' });
+                    setShowMoveModal(null);
+                } catch (err) { console.error("Error en movimiento:", err); }
+            };
+
+            const addItem = async (e) => {
+                e.preventDefault();
+                if (!user || !newItem.nombre) return;
+                const { db, appId, doc, setDoc } = window.FirebaseSDK;
+                const lastId = items.length > 0 ? Math.max(...items.map(i => parseInt(i.id) || 0), 0) : 0;
+                const finalId = formatId(newItem.id || (lastId + 1));
+                try {
+                    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'inventory', finalId), {
+                        nombre: newItem.nombre.toUpperCase(),
+                        entradas: 0, salidas: 0, perdidos: 0, stock: 0,
+                        lastUpdate: new Date().toISOString()
+                    });
+                    setNewItem({ id: '', nombre: '' });
+                    setShowAddModal(false);
+                } catch (err) { console.error("Error al añadir item:", err); }
+            };
+
+            const handleBulkUpload = async () => {
+                if (!bulkText.trim() || !user) return;
+                const { db, appId, doc, writeBatch } = window.FirebaseSDK;
+                const lines = bulkText.split('\n').filter(l => l.trim() !== '');
+                const batch = writeBatch(db);
+                let lastId = items.length > 0 ? Math.max(...items.map(i => parseInt(i.id) || 0), 0) : 0;
+                
+                lines.forEach((line) => {
+                    lastId++;
+                    const finalId = formatId(lastId);
+                    batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'inventory', finalId), {
+                        nombre: line.trim().toUpperCase(),
+                        entradas: 0, salidas: 0, perdidos: 0, stock: 0,
+                        lastUpdate: new Date().toISOString()
+                    });
+                });
+                try {
+                    await batch.commit();
+                    setBulkText('');
+                    setShowBulkUpload(false);
+                } catch (err) { console.error("Error en carga masiva:", err); }
+            };
+
+            const deleteItem = async (id) => {
+                if (!user) return;
+                const { db, appId, doc, deleteDoc } = window.FirebaseSDK;
+                try {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'inventory', id));
+                    setConfirmDelete(null);
+                } catch (err) { console.error("Error al eliminar:", err); }
+            };
+
+            const stats = useMemo(() => {
+                return items.reduce((acc, curr) => ({
+                    stock: acc.stock + (curr.stock || 0),
+                    ingresos: acc.ingresos + (curr.entradas || 0),
+                    salidas: acc.salidas + (curr.salidas || 0)
+                }), { stock: 0, ingresos: 0, salidas: 0 });
+            }, [items]);
+
+            const filteredItems = useMemo(() => {
+                return items.filter(item => 
+                    item.nombre.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                    item.id.includes(searchTerm)
+                ).sort((a, b) => a.id.localeCompare(b.id));
+            }, [items, searchTerm]);
+
+            if (loading) return (
+                <div className="min-h-screen flex flex-col items-center justify-center bg-white">
+                    <ScholasLogo className="w-24 h-24 text-[#00A99D] animate-pulse mb-4" />
+                    <p className="font-black text-slate-400 uppercase tracking-widest text-[10px]">Cargando Sistema...</p>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-8">
+                    {/* Header */}
+                    <div className="max-w-[1400px] mx-auto mb-8 flex flex-col md:flex-row justify-between items-center gap-6">
+                        <div className="flex items-center gap-6">
+                            <div className="p-4 bg-[#00A99D] rounded-3xl shadow-xl">
+                                <ScholasLogo className="w-12 h-12 text-white" />
+                            </div>
+                            <div>
+                                <h1 className="text-4xl font-black tracking-tighter text-slate-900">
+                                    INVENTARIO <span className="text-[#00A99D]">SCHOLAS</span>
+                                </h1>
+                                <div className="flex items-center gap-2 text-slate-400">
+                                    <Icons.MapPin />
+                                    <p className="text-xs font-bold uppercase">Sede Santa Marta</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex gap-4 w-full md:w-auto">
+                            <button onClick={() => setShowBulkUpload(!showBulkUpload)} className="flex-1 md:flex-none px-6 py-4 bg-white border-2 border-slate-200 rounded-2xl font-black text-[10px] uppercase flex items-center justify-center gap-3 hover:border-slate-400 transition-all">
+                                <Icons.UploadCloud /> Carga Masiva
+                            </button>
+                            <button onClick={() => setShowAddModal(true)} className="flex-1 md:flex-none px-8 py-4 bg-[#00A99D] text-white rounded-2xl font-black text-[10px] uppercase shadow-xl flex items-center justify-center gap-3 hover:bg-[#008C82] transition-all">
+                                <Icons.Plus /> Nuevo Material
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Bulk UI */}
+                    {showBulkUpload && (
+                        <div className="max-w-[1400px] mx-auto mb-10 bg-white p-10 rounded-[3rem] border-2 border-slate-900 shadow-2xl animate-in slide-in-from-top-4 duration-300">
+                            <textarea placeholder="PEGAR LISTA AQUÍ..." className="w-full h-48 p-8 bg-slate-50 border-none rounded-[2rem] text-lg font-bold uppercase outline-none mb-6" value={bulkText} onChange={(e) => setBulkText(e.target.value)} />
+                            <div className="flex justify-end gap-4">
+                                <button onClick={() => setShowBulkUpload(false)} className="px-8 py-4 text-slate-400 font-black uppercase text-xs">Cerrar</button>
+                                <button onClick={handleBulkUpload} className="px-12 py-4 bg-slate-900 text-white rounded-2xl font-black uppercase text-xs">Ejecutar Carga</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Stats */}
+                    <div className="max-w-[1400px] mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+                        <StatCard icon={<Icons.Package/>} title="Items" val={items.length} color="text-slate-900" bg="bg-[#00A99D]/10" iconColor="text-[#00A99D]" />
+                        <StatCard icon={<Icons.TrendingUp/>} title="Stock Actual" val={stats.stock} color="text-slate-900" bg="bg-blue-50" iconColor="text-blue-600" />
+                        <StatCard icon={<Icons.ArrowUpRight/>} title="Ingresos" val={stats.ingresos} color="text-emerald-600" bg="bg-emerald-50" iconColor="text-emerald-600" />
+                        <StatCard icon={<Icons.ArrowDownLeft/>} title="Salidas" val={stats.salidas} color="text-rose-600" bg="bg-rose-50" iconColor="text-rose-600" />
+                    </div>
+
+                    {/* Search */}
+                    <div className="max-w-[1400px] mx-auto mb-10 relative group">
+                        <div className="absolute left-10 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-[#00A99D] transition-colors"><Icons.Search /></div>
+                        <input type="text" placeholder="BUSCAR MATERIALES O CÓDIGOS..." className="w-full pl-24 pr-10 py-8 bg-white border-none rounded-[2.5rem] shadow-xl outline-none text-xl font-bold uppercase text-slate-700 placeholder:text-slate-200 focus:ring-4 focus:ring-[#00A99D]/5" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                    </div>
+
+                    {/* Inventory Grid */}
+                    <div className="max-w-[1400px] mx-auto grid grid-cols-1 xl:grid-cols-2 gap-6">
+                        {filteredItems.map((item) => (
+                            <div key={item.id} className="bg-white rounded-[2.5rem] p-6 flex flex-col md:flex-row gap-6 items-center hover:shadow-2xl transition-all border border-transparent hover:border-slate-100">
+                                <div className="w-full md:w-28 h-28 bg-[#00A99D] rounded-[1.5rem] flex flex-col items-center justify-center text-white shadow-lg flex-shrink-0">
+                                    <span className="text-[8px] font-black opacity-50 uppercase tracking-widest">Código</span>
+                                    <span className="text-2xl font-black tracking-tighter">#{item.id}</span>
+                                </div>
+                                <div className="flex-1 text-center md:text-left">
+                                    <h3 className="text-2xl font-black text-slate-900 uppercase tracking-tight mb-2 leading-tight">{item.nombre}</h3>
+                                    <div className="flex flex-wrap justify-center md:justify-start gap-3">
+                                        <div className="px-3 py-1 bg-slate-50 rounded-lg text-[9px] font-black text-slate-400 uppercase tracking-widest">Stock: {item.stock}</div>
+                                        <div className="px-3 py-1 bg-emerald-50 rounded-lg text-[9px] font-black text-emerald-500 uppercase tracking-widest">In: {item.entradas}</div>
+                                        <div className="px-3 py-1 bg-rose-50 rounded-lg text-[9px] font-black text-rose-500 uppercase tracking-widest">Out: {item.salidas}</div>
+                                    </div>
+                                </div>
+                                <div className="flex flex-col items-center md:items-end gap-3 min-w-[160px]">
+                                    <div className="text-center md:text-right">
+                                        <p className="text-[9px] font-black text-slate-300 uppercase">Disponible</p>
+                                        <p className={`text-5xl font-black leading-none ${item.stock <= 5 ? 'text-rose-500' : 'text-slate-900'}`}>{item.stock}</p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <ActionButton onClick={() => { setShowMoveModal('in'); setMovement({...movement, id: item.id, search: item.nombre}); }} icon={<Icons.ArrowUpRight/>} color="bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white" />
+                                        <ActionButton onClick={() => { setShowMoveModal('out'); setMovement({...movement, id: item.id, search: item.nombre}); }} icon={<Icons.ArrowDownLeft/>} color="bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white" />
+                                        <ActionButton onClick={() => { setShowMoveModal('return'); setMovement({...movement, id: item.id, search: item.nombre}); }} icon={<Icons.RefreshCcw/>} color="bg-slate-900 text-white hover:bg-black" />
+                                        <ActionButton onClick={() => setConfirmDelete(item.id)} icon={<Icons.Trash2/>} color="text-slate-200 hover:text-rose-600" />
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Modals */}
+                    {showMoveModal && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+                            <div className="bg-white rounded-[3rem] w-full max-w-2xl p-10 shadow-2xl animate-in zoom-in-95 duration-200">
+                                <div className="flex justify-between items-start mb-8">
+                                    <h3 className="text-3xl font-black text-slate-900 uppercase tracking-tighter">{movement.search}</h3>
+                                    <button onClick={() => setShowMoveModal(null)} className="p-3 bg-slate-50 rounded-full text-slate-300 hover:text-slate-900"><Icons.X /></button>
+                                </div>
+                                <form onSubmit={registerMovement} className="space-y-10">
+                                    {showMoveModal === 'return' ? (
+                                        <div className="grid grid-cols-2 gap-8">
+                                            <input type="number" required placeholder="Cant. Salida" className="w-full p-8 bg-slate-50 rounded-[2rem] text-3xl font-black text-center outline-none" value={movement.cantidad} onChange={e => setMovement({...movement, cantidad: e.target.value})} />
+                                            <input type="number" required placeholder="Cant. Vuelve" className="w-full p-8 bg-[#00A99D]/5 rounded-[2rem] text-3xl font-black text-center text-[#00A99D] outline-none" value={movement.devuelto} onChange={e => setMovement({...movement, devuelto: e.target.value})} />
+                                        </div>
+                                    ) : (
+                                        <input type="number" required autoFocus className="w-full bg-transparent text-[8rem] font-black text-center outline-none text-slate-900 leading-none" placeholder="0" value={movement.cantidad} onChange={e => setMovement({...movement, cantidad: e.target.value})} />
+                                    )}
+                                    <button type="submit" className="w-full py-8 bg-slate-900 text-white rounded-[2rem] font-black uppercase shadow-xl hover:bg-black transition-all">Confirmar Operación</button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {showAddModal && (
+                        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+                            <div className="bg-white rounded-[3rem] w-full max-w-xl p-12 shadow-2xl text-center animate-in zoom-in-95 duration-200">
+                                <h3 className="text-3xl font-black text-slate-900 uppercase mb-8 tracking-tighter">Añadir Material</h3>
+                                <form onSubmit={addItem} className="space-y-6 text-left">
+                                    <input type="text" required placeholder="NOMBRE DEL PRODUCTO" className="w-full p-6 bg-slate-50 rounded-2xl text-lg font-bold uppercase outline-none focus:ring-4 focus:ring-[#00A99D]/10" value={newItem.nombre} onChange={e => setNewItem({...newItem, nombre: e.target.value})} />
+                                    <input type="text" placeholder="CÓDIGO (OPCIONAL)" className="w-full p-6 bg-slate-50 rounded-2xl text-lg font-bold uppercase outline-none focus:ring-4 focus:ring-slate-100" value={newItem.id} onChange={e => setNewItem({...newItem, id: e.target.value})} />
+                                    <div className="flex gap-4 pt-4">
+                                        <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 py-6 text-slate-300 font-black uppercase">Cancelar</button>
+                                        <button type="submit" className="flex-[2] py-6 bg-[#00A99D] text-white rounded-2xl font-black uppercase shadow-xl hover:bg-[#008C82] transition-all">Crear Registro</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {confirmDelete && (
+                        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex items-center justify-center z-[110] p-4">
+                            <div className="bg-white rounded-[3rem] p-12 w-full max-w-md text-center shadow-2xl">
+                                <h4 className="text-2xl font-black text-slate-900 uppercase mb-8">¿Eliminar Material?</h4>
+                                <div className="flex flex-col gap-3">
+                                    <button onClick={() => deleteItem(confirmDelete)} className="w-full py-5 bg-rose-600 text-white rounded-xl font-black uppercase">Confirmar Eliminación</button>
+                                    <button onClick={() => setConfirmDelete(null)} className="w-full py-5 text-slate-300 font-black uppercase">Cancelar</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const StatCard = ({ icon, title, val, color, bg, iconColor }) => (
+            <div className="bg-white p-6 rounded-[2.5rem] shadow-sm flex items-center gap-5">
+                <div className={`w-14 h-14 rounded-2xl ${bg} flex items-center justify-center ${iconColor}`}>{icon}</div>
+                <div><p className="text-[10px] font-black text-slate-400 uppercase">{title}</p><p className={`text-3xl font-black ${color}`}>{val}</p></div>
+            </div>
+        );
+
+        const ActionButton = ({ onClick, icon, color }) => (
+            <button onClick={onClick} className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${color}`}>{icon}</button>
+        );
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
